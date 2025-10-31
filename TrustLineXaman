@@ -1,0 +1,61 @@
+import os, requests, qrcode
+
+XUMM_API_KEY = os.environ["xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"]
+XUMM_API_SECRET = os.environ["xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"]
+ISSUER_ADDR = os.environ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+HOT_ADDR = os.environ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+
+# ASCII-HEX voor "XMF" (20 bytes)
+CURRENCY_HEX = "584D460000000000000000000000000000000000"
+
+# Limit moet >= te ontvangen hoeveelheid zijn; we doen exact 1.00000000
+LIMIT_VALUE = "1.00000000"
+
+payload = {
+    "txjson": {
+        "TransactionType": "TrustSet",
+        "Account": HOT_ADDR,  # LET OP: je moet in Xaman de HOT wallet selecteren bij het scannen
+        "LimitAmount": {
+            "currency": CURRENCY_HEX,
+            "issuer": ISSUER_ADDR,
+            "value": LIMIT_VALUE
+        }
+    }
+}
+
+resp = requests.post(
+    "https://xumm.app/api/v1/platform/payload",
+    json=payload,
+    headers={
+        "Content-Type": "application/json",
+        "x-api-key": XUMM_API_KEY,
+        "x-api-secret": XUMM_API_SECRET
+    },
+    timeout=30
+)
+resp.raise_for_status()
+data = resp.json()
+uuid = data["uuid"]
+qr = data["refs"]["qr"]
+
+print("[INFO] Scan deze QR met Xaman (HOT-account geselecteerd!) om de TRUSTLINE te zetten.")
+img = qrcode.make(qr)
+img.save("trustline_qr.png")
+print("[INFO] trustline_qr.png opgeslagen. Wachten op ondertekening...")
+
+input("Druk ENTER als je hebt ondertekend in Xaman...")
+
+status = requests.get(
+    f"https://xumm.app/api/v1/platform/payload/{uuid}",
+    headers={
+        "x-api-key": XUMM_API_KEY,
+        "x-api-secret": XUMM_API_SECRET
+    },
+    timeout=30
+).json()
+
+if status["meta"]["signed"]:
+    print("[✅] Trustline gezet.")
+    print(f"[TX] {status['response'].get('txid','(geen txid)')}")
+else:
+    print("[❌] Trustline NIET gezet of geannuleerd.")
